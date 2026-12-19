@@ -11,7 +11,7 @@ export default function ProfileScreen() {
   const colors = Colors.light;
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const { user, logout } = useAuthStore();
+  const { user, token, logout } = useAuthStore();
   const router = useRouter();
 
   const handleLogout = async () => {
@@ -24,7 +24,9 @@ export default function ProfileScreen() {
       const loadHistory = async () => {
         if (!user?.email) return;
         try {
-          const res = await axios.get(`${process.env.EXPO_PUBLIC_API_URL}/auth/history/${user.email}`);
+          const res = await axios.get(`${process.env.EXPO_PUBLIC_API_URL}/auth/history/${encodeURIComponent(user.email)}`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
           if (res.data.success) {
             setHistory(res.data.history);
           }
@@ -35,7 +37,7 @@ export default function ProfileScreen() {
         }
       };
       loadHistory();
-    }, [])
+    }, [user?.email, token])
   );
 
   return (
