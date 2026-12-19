@@ -27,6 +27,32 @@ const getRegistrationModel = (type) => {
 
 const toPaise = (amount) => Math.round(Number(amount) * 100);
 
+const registrationFees = {
+  student: Number(process.env.STUDENT_REGISTRATION_FEE_INR || 500),
+  faculty: Number(process.env.FACULTY_REGISTRATION_FEE_INR || 1000)
+};
+for (const [type, fee] of Object.entries(registrationFees)) {
+  if (!Number.isFinite(fee) || fee < 1 || fee > 1000000 || Math.round(fee * 100) !== fee * 100) {
+    throw new Error(`Invalid ${type.toUpperCase()}_REGISTRATION_FEE_INR setting.`);
+  }
+}
+const paymentLinkAttempts = new Map();
+function limitPublicPaymentLinkCreation(req, res, next) {
+  const now = Date.now();
+  const key = req.ip || req.socket?.remoteAddress || 'unknown';
+  const recent = (paymentLinkAttempts.get(key) || []).filter((timestamp) => now - timestamp < 15 * 60 * 1000);
+  if (recent.length >= 5) return res.status(429).json({ message: 'Too many registration payment-link requests. Please try again later.' });
+  recent.push(now);
+  paymentLinkAttempts.set(key, recent);
+  if (paymentLinkAttempts.size > 10000) {
+    for (const [ip, attempts] of paymentLinkAttempts) {
+      if (!attempts.some((timestamp) => now - timestamp < 15 * 60 * 1000)) paymentLinkAttempts.delete(ip);
+    }
+  }
+  return next();
+}
+
+
 async function markPaymentLinkPaid(paymentLink, options = {}) {
   if (!paymentLink || paymentLink.status !== 'paid') return { updated: false, reason: 'not-paid' };
   const type = String(paymentLink.notes?.type || '').toLowerCase();
@@ -140,18 +166,16 @@ router.post('/verify-payment', async (req, res) => {
 });
 
 // 3. Create payment links. This operation is restricted to administrators.
-router.post('/create-payment-link', requireAdmin, async (req, res) => {
+router.post('/create-payment-link', limitPublicPaymentLinkCreation, async (req, res) => {
   let createdRecord = null;
   try {
     const { type, formData, source } = req.body || {};
-    const amount = Number(req.body?.amount);
     const normalizedType = String(type || '').toLowerCase();
     const Model = getRegistrationModel(normalizedType);
-    if (!Model || !formData || typeof formData !== 'object' || Array.isArray(formData) ||
-        typeof formData.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) ||
-        !Number.isFinite(amount) || amount < 1 || amount > 1000000 ||
-        Math.round(amount * 100) !== amount * 100) {
-      return res.status(400).json({ message: 'Provide a valid student/faculty form, email, and INR amount.' });
+    const amount = registrationFees[normalizedType];
+    if (!Model || !Number.isFinite(amount) || !formData || typeof formData !== 'object' || Array.isArray(formData) ||
+        typeof formData.email !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(formData.email.trim())) {
+      return res.status(400).json({ message: 'Provide a valid student/faculty form and email.' });
     }
 
     const allowedFields = normalizedType === 'student'
@@ -165,7 +189,9 @@ router.post('/create-payment-link', requireAdmin, async (req, res) => {
     }
     cleanData.email = formData.email.trim().toLowerCase();
     if (formData.mobile && !cleanData.phone) cleanData.phone = String(formData.mobile).trim().slice(0, 30);
-    if (source !== undefined && (typeof source !== 'string' || source.length > 100)) {
+
+    const normalizedSource = source === undefined ? 'Peptides' : source;
+    if (!['Peptides', 'MobileApp'].includes(normalizedSource)) {
       return res.status(400).json({ message: 'Invalid registration source.' });
     }
 
@@ -173,7 +199,7 @@ router.post('/create-payment-link', requireAdmin, async (req, res) => {
       ...cleanData,
       amount,
       payment_status: 'PendingLink',
-      source: source || 'Peptides'
+      source: normalizedSource
     });
 
     const paymentLink = await razorpay.paymentLink.create({
@@ -189,8 +215,10 @@ router.post('/create-payment-link', requireAdmin, async (req, res) => {
       notify: { sms: Boolean(cleanData.phone), email: true },
       reminder_enable: true,
       notes: { record_id: createdRecord._id.toString(), type: normalizedType },
-      callback_url: process.env.CLIENT_URL ? `${process.env.CLIENT_URL.replace(/\/$/, '')}/payment-success` : undefined,
-      callback_method: 'get'
+      ...(process.env.CLIENT_URL ? {
+        callback_url: `${process.env.CLIENT_URL.replace(/\\/$/, '')}/payment-success`,
+        callback_method: 'get'
+      } : {})
     });
 
     createdRecord.razorpay_order_id = paymentLink.id;
@@ -199,7 +227,9 @@ router.post('/create-payment-link', requireAdmin, async (req, res) => {
       success: true,
       message: 'Payment link generated.',
       short_url: paymentLink.short_url,
-      paymentLinkId: paymentLink.id
+      paymentLinkId: paymentLink.id,
+      amount,
+      currency: 'INR'
     });
   } catch (error) {
     if (createdRecord) {
