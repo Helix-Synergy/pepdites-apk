@@ -39,7 +39,6 @@ export default function RegisterScreen() {
       const payload = {
         type: activeTab,
         formData: formData,
-        amount: activeTab === 'student' ? 500 : 1000, // Example amounts
         source: 'MobileApp'
       };
 
@@ -51,7 +50,7 @@ export default function RegisterScreen() {
           id: response.data.paymentLinkId,
           type: activeTab,
           name: `${formData.firstName} ${formData.lastName}`,
-          amount: payload.amount,
+          amount: response.data.amount,
           date: new Date().toISOString(),
           status: 'Pending'
         };
