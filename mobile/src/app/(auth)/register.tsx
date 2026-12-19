@@ -16,6 +16,9 @@ export default function RegisterScreen() {
     if (!formData.name || !formData.email || !formData.phone || !formData.password) {
       return alert('All fields are required');
     }
+    if (formData.password.length < 12) {
+      return alert('Please use a password with at least 12 characters.');
+    }
     
     setLoading(true);
     try {
@@ -46,7 +49,7 @@ export default function RegisterScreen() {
         <TextInput style={styles.input} placeholder="Full Name" value={formData.name} onChangeText={t => setFormData({...formData, name: t})} />
         <TextInput style={styles.input} placeholder="Email Address" value={formData.email} onChangeText={t => setFormData({...formData, email: t})} keyboardType="email-address" autoCapitalize="none" />
         <TextInput style={styles.input} placeholder="Phone Number" value={formData.phone} onChangeText={t => setFormData({...formData, phone: t})} keyboardType="phone-pad" />
-        <TextInput style={styles.input} placeholder="Password" value={formData.password} onChangeText={t => setFormData({...formData, password: t})} secureTextEntry />
+        <TextInput style={styles.input} placeholder="Password (12+ characters)" value={formData.password} onChangeText={t => setFormData({...formData, password: t})} secureTextEntry maxLength={128} />
 
         <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primary }]} onPress={handleRegister} disabled={loading}>
           {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Register</Text>}
