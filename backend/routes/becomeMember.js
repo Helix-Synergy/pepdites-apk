@@ -1,24 +1,13 @@
 const express = require('express');
 const router = express.Router();
-const multer = require('multer');
+const upload = require('../middleware/imageUpload');
 const { sendEmail } = require('../utils/emailSender');
 const { ownerTemplate, confirmationTemplate } = require('../utils/emailTemplates');
 const path = require('path');
 const { Member } = require('../models/FormSchemas');
+const requireAdmin = require('../middleware/requireAdmin');
 
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, 'uploads/');
-    },
-    filename: (req, file, cb) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, uniqueSuffix + path.extname(file.originalname));
-    }
-});
-
-const upload = multer({ storage: storage });
-
-router.get('/', async (req, res) => {
+router.get('/', requireAdmin, async (req, res) => {
     try {
         const query = req.query.source === 'Peptides'
             ? { $or: [{ source: 'Peptides' }, { source: { $exists: false } }] }
@@ -43,7 +32,7 @@ router.post('/', upload.single('profileImage'), async (req, res) => {
         }
 
         // 1. Save to Database
-        const memberData = { ...formData, profileImage: uploadedFile ? uploadedFile.path : null };
+        const memberData = { ...formData, profileImage: uploadedFile ? `uploads/${path.basename(uploadedFile.path)}` : null };
         const member = new Member(memberData);
         await member.save();
         console.log("✅ Member Registration saved to DB:", member._id);
