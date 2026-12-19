@@ -4,8 +4,9 @@ const { sendEmail } = require('../utils/emailSender');
 const { ownerTemplate, confirmationTemplate } = require('../utils/emailTemplates');
 const fs = require('fs');
 const { Collaborate } = require('../models/FormSchemas');
+const requireAdmin = require('../middleware/requireAdmin');
 
-router.get('/collaborate', async (req, res) => {
+router.get('/collaborate', requireAdmin, async (req, res) => {
     try {
         const query = req.query.source === 'Peptides'
             ? { $or: [{ source: 'Peptides' }, { source: { $exists: false } }] }
