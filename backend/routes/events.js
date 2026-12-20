@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Event = require('../models/Event');
+const requireAdmin = require('../middleware/requireAdmin');
 
 // GET all events
 router.get('/', async (req, res) => {
@@ -14,7 +15,7 @@ router.get('/', async (req, res) => {
 });
 
 // POST a new event (Admin only ideally)
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
     try {
         const { title, date, location, type, description } = req.body;
         if (!title || !date || !location) {
@@ -32,7 +33,7 @@ router.post('/', async (req, res) => {
 });
 
 // DELETE an event
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
     try {
         const eventId = req.params.id;
         const deletedEvent = await Event.findByIdAndDelete(eventId);
