@@ -216,7 +216,7 @@ router.post('/create-payment-link', limitPublicPaymentLinkCreation, async (req, 
       reminder_enable: true,
       notes: { record_id: createdRecord._id.toString(), type: normalizedType },
       ...(process.env.CLIENT_URL ? {
-        callback_url: `${process.env.CLIENT_URL.replace(/\\/$/, '')}/payment-success`,
+        callback_url: `${process.env.CLIENT_URL.replace(/\/$/, '')}/payment-success`,
         callback_method: 'get'
       } : {})
     });
